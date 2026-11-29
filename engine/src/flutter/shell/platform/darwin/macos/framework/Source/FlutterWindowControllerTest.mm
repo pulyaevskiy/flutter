@@ -570,8 +570,33 @@ TEST_F(FlutterWindowControllerTest, ClosesAllWindowsOnEngineRestart) {
   EXPECT_NE(viewController2, nil);
   EXPECT_NE(viewController3, nil);
 
+  // AppKit tells a key window's delegate that it resigned key while the window
+  // closes. The test process isn't the active application, so none of its
+  // windows can become key. Post the notification from each closing window
+  // instead.
+  NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+  NSMutableArray<id>* observers = [NSMutableArray array];
+  __block int closed_count = 0;
+  for (FlutterViewController* viewController in
+       @[ viewController1, viewController2, viewController3 ]) {
+    [observers addObject:[center addObserverForName:NSWindowWillCloseNotification
+                                             object:viewController.view.window
+                                              queue:nil
+                                         usingBlock:^(NSNotification* notification) {
+                                           ++closed_count;
+                                           [NSNotificationCenter.defaultCenter
+                                               postNotificationName:NSWindowDidResignKeyNotification
+                                                             object:notification.object];
+                                         }]];
+  }
+
   // Close all windows on engine restart
   [engine engineCallbackOnPreEngineRestart];
+
+  EXPECT_EQ(closed_count, 3);
+  for (id observer in observers) {
+    [center removeObserver:observer];
+  }
 
   // Verify all windows are closed and view controllers are disposed
   viewController1 = [engine viewControllerForIdentifier:handle1];

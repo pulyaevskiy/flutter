@@ -756,6 +756,9 @@ static void FlipRect(NSRect& rect, const NSRect& globalScreenFrame) {
 - (void)closeAllWindows {
   for (FlutterWindowOwner* owner in _windows) {
     [owner.flutterViewController dispose];
+    // Closing a key window notifies its delegate that it resigned key, and the
+    // owner would then ask the disposed view controller for its identifier.
+    owner.window.delegate = nil;
     [owner.window close];
   }
   [_windows removeAllObjects];
